@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 #import "GeoHeaders.h"
 
 @interface SearchResult : NSObject
@@ -9,14 +10,17 @@
 - (SearchResult *)searchResult;
 @end
 
-@interface InfoCardHeaderView : NSObject
+@interface InfoCardHeaderView : UIView
 - (SearchResult *)searchResult;
 - (void)setSearchResult:(SearchResult *)searchResult;
+- (GEOBusiness *)currentBusiness;
+- (NSString *)businessPriceRange;
 @end
 
 static NSMutableDictionary *photosByMuid = nil;
 static NSMutableSet *fetchingMuids = nil;
 static NSMutableDictionary *yelpIDByMuid = nil;
+static NSMutableDictionary *priceByMuid = nil;
 
 %hook InfoCardHeaderView
 
@@ -27,6 +31,7 @@ static NSMutableDictionary *yelpIDByMuid = nil;
     if (!photosByMuid) photosByMuid = [NSMutableDictionary dictionary];
     if (!fetchingMuids) fetchingMuids = [NSMutableSet set];
     if (!yelpIDByMuid) yelpIDByMuid = [NSMutableDictionary dictionary];
+    if (!priceByMuid) priceByMuid = [NSMutableDictionary dictionary];
     BOOL hasYelpSource = NO;
     for (unsigned int index = 0; index < [business sourcesCount]; index++) {
         NSString *sourceName = [[business sourceAtIndex:index] sourceName];
@@ -64,6 +69,7 @@ static NSMutableDictionary *yelpIDByMuid = nil;
     [NSURLConnection sendAsynchronousRequest:request queue:queue completionHandler:^(NSURLResponse *response, NSData *data, NSError *error) {
         NSMutableArray *GEOPhotos = nil;
         NSString *yelpID = nil;
+        NSString *priceText = nil;
         NSDictionary *responseJSON = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         if ([responseJSON isKindOfClass:[NSDictionary class]]) {
             GEOPhotos = [NSMutableArray array];
@@ -77,6 +83,15 @@ static NSMutableDictionary *yelpIDByMuid = nil;
             for (NSDictionary *component in placesByMuid[muid][@"component"]) {
                 NSDictionary *attribution = component[@"attribution"];
                 if ([attribution[@"vendorId"] isEqual:@"com.yelp"]) yelpID = attribution[@"externalItemId"];
+                if ([component[@"type"] isEqual:@"COMPONENT_TYPE_RATING"]) {
+                    for (NSDictionary *item in component[@"value"]) {
+                        NSDictionary *rating = item[@"rating"];
+                        NSNumber *score = rating[@"score"];
+                        if (![rating[@"ratingType"] isEqual:@"PRICE_RANGE"] || ![score isKindOfClass:[NSNumber class]] || [score intValue] < 1) continue;
+                        NSString *symbol = [rating[@"currencySymbol"] isKindOfClass:[NSString class]] ? rating[@"currencySymbol"] : @"$";
+                        priceText = [@"" stringByPaddingToLength:[score intValue] * symbol.length withString:symbol startingAtIndex:0];
+                    }
+                }
                 if (![component[@"type"] isEqual:@"COMPONENT_TYPE_CATEGORIZED_PHOTOS"]) continue; // using isEqual not isEqualToString just in case the value isn't a string. it will crash if you try to do isEqualToString on something that isn't a string. shouldn't ever be the case, but you never know.
                 for (NSDictionary *categoryValue in component[@"value"]) {
                     for (NSDictionary *photoItem in categoryValue[@"categorizedPhotos"][@"photo"]) {
@@ -115,6 +130,7 @@ static NSMutableDictionary *yelpIDByMuid = nil;
             [fetchingMuids removeObject:muid];
             if (!GEOPhotos) return;
             photosByMuid[muid] = GEOPhotos;
+            if (priceText) priceByMuid[muid] = priceText;
             if (yelpID) yelpIDByMuid[muid] = yelpID;
             if (GEOPhotos.count && ![business photosCount]) {
                 [business setPhotos:GEOPhotos];
@@ -136,6 +152,23 @@ static NSMutableDictionary *yelpIDByMuid = nil;
     waiting = NO;
     %orig;
 }
+
+// so it shows the category even if there is no price range
+- (void)refreshContent {
+    %orig;
+    UILabel *label = [self valueForKey:@"categoryLabel"];
+    if ([[label text] length] && [label isHidden]) {
+        [label setHidden:NO];
+        [self setNeedsLayout];
+    }
+}
+
+- (NSString *)businessPriceRange {
+    NSString *price = %orig;
+    if ([price length]) return price;
+    return priceByMuid[[NSString stringWithFormat:@"%llu", [[self currentBusiness] uID]]];
+}
+
 %end
 
 // %hook InfoCardContentProvider
