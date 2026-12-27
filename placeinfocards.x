@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 #import "GeoHeaders.h"
 
 @interface SearchResult : NSObject
@@ -9,7 +10,7 @@
 - (SearchResult *)searchResult;
 @end
 
-@interface InfoCardHeaderView : NSObject
+@interface InfoCardHeaderView : UIView
 - (SearchResult *)searchResult;
 - (void)setSearchResult:(SearchResult *)searchResult;
 @end
@@ -136,6 +137,16 @@ static NSMutableDictionary *yelpIDByMuid = nil;
     waiting = NO;
     %orig;
 }
+
+- (void)refreshContent {
+    %orig;
+    UILabel *label = [self valueForKey:@"categoryLabel"];
+    if ([[label text] length] && [label isHidden]) {
+        [label setHidden:NO];
+        [self setNeedsLayout];
+    }
+}
+
 %end
 
 // %hook InfoCardContentProvider

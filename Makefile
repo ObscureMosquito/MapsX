@@ -24,7 +24,7 @@ MapsX_FILES = Tweak.x \
 			landmark3d.xm \
 			directionmaps.x \
 			satellite.x \
-			photos.x
+			placeinfocards.x
 
 MapsX_LIBRARIES = heif de265 c++
 MapsX_CFLAGS = -fobjc-arc -Ilib/libheif/include
