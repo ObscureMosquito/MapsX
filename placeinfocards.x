@@ -153,6 +153,7 @@ static NSMutableDictionary *priceByMuid = nil;
     %orig;
 }
 
+// so it shows the category even if there is no price range
 - (void)refreshContent {
     %orig;
     UILabel *label = [self valueForKey:@"categoryLabel"];
