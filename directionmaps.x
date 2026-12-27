@@ -147,6 +147,7 @@ static BOOL routeHasRoadName(GEORoute *route, NSString *name) {
 - (void)_updateGuidanceRoadDescription:(NSString *)description locationIsUnreliable:(BOOL)unreliable { // current street name fails to display because the alpha is 0, making the banner invisible. did some tracing and found that this function dictates that.
     %orig;
     currentStepIndex = [[[[self navigator] lastMatchedLocation] routeMatch] stepIndex];
+    if (unreliable) return;
     // fall back to the road under the current location (to account for cases when the street name changes while you're driving), then the route step name if it can't do that, since the route match doesn't carry a road name anymore
     NSString *roadName = description;
     if (!roadName.length && !unreliable) {
