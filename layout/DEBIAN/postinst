@@ -1,3 +1,9 @@
 #!/bin/bash
-echo Restarting geod...
-killall -9 geod || true
+if [ "$1" = "configure" ]; then
+	echo Clearing cache...
+	rm -rf /private/var/mobile/Library/Caches/GeoServices
+	rm -rf /private/var/mobile/Library/Caches/MapTiles
+	echo Restarting geod...
+	killall -9 geod || true
+	launchctl start com.apple.geod || true
+fi

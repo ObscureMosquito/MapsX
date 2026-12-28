@@ -14,7 +14,10 @@ Simple Cydia Tweak that will fix any Apple MapView instance in the system for io
 https://cydia.skyglow.es
 ```
 
+### Contributors
+- **ObscureMosquito/Requis**: Original Author
+- **Preloading**: Researching how maps works internally for a variety of systems, rewrote the tweak twice ig.
+- **Pod**: Too many things, researching many fixes for how Apple Maps works, fixing polygons, satelite, etc.
 
-### To run MapsX, make sure:
-
-- Reboot device after installation
+### Special thanks
+- **TheComputerNerd88's MapSatFix**: Used as a refrence for other HEIC based systems in Apple Maps

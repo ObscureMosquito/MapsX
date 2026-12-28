@@ -133,6 +133,7 @@
         unsigned int formattedAddressType:1;
     } _has;
 }
+@property (nonatomic, retain) NSMutableArray *formattedAddressLines;
 @end
 
 // ouch
@@ -226,7 +227,6 @@
 }
 @end
 
-
 @interface GEODirectionsRequest : PBRequest
 {
     GEOMapRegion *_currentMapRegion;
@@ -245,4 +245,51 @@
         unsigned int timeSinceLastRerouteRequest:1;
     } _has;
 }
+@end
+
+@interface GEOPhotoInfo : PBCodable
+- (void)setUrl:(NSString *)url;
+- (void)setSize:(int)size;
+@end
+
+@interface GEOPhoto : PBCodable
+- (void)setUid:(NSString *)uid;
+- (void)setPhotoInfos:(NSMutableArray *)photoInfos;
+@end
+
+@interface GEOSource : PBCodable
+- (void)setSourceId:(NSString *)sourceId;
+- (void)setSourceName:(NSString *)sourceName;
+- (NSString *)sourceName;
+@end
+
+@interface GEOBusiness : PBCodable
+- (unsigned int)photosCount;
+- (unsigned long long)uID;
+- (void)setPhotos:(NSMutableArray *)photos;
+- (void)setTotalNumberOfPhotos:(unsigned int)totalNumberOfPhotos;
+- (unsigned int)sourcesCount;
+- (GEOSource *)sourceAtIndex:(unsigned int)index;
+- (void)addSource:(GEOSource *)source;
+@end
+
+@interface GEOPlace : PBCodable
+- (unsigned int)businessCount;
+- (GEOBusiness *)businessAtIndex:(unsigned int)index;
+- (NSMutableArray *)business;
+- (GEOAddress *)address;
+- (void)setAddress:(GEOAddress *)address;
+@end
+
+@interface GEOPlaceResult : PBCodable
+- (GEOPlace *)place;
+@end
+
+@interface GEOPlaceSearchResponse : PBCodable
+- (NSMutableArray *)placeResults;
+@end
+
+@interface GEODirectionsResponse : PBCodable
+- (unsigned int)placeSearchResponsesCount;
+- (GEOPlaceSearchResponse *)placeSearchResponseAtIndex:(unsigned int)index;
 @end

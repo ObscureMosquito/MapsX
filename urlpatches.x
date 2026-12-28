@@ -1,4 +1,7 @@
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+#import "Protobufs.h"
+#import <substrate.h>
 
 %group EnableURLPatches
 %hook GEOResourceManifestServerLocalProxy
@@ -7,10 +10,16 @@
     id originalURL = %orig;
     NSLog(@"[MapsX] Original Manifest URL: %@", originalURL);
 
-    NSString *newURLString = @"http://gspe21-ssl.ls.apple.com/config/prod-resources-hidpi-20";
+    NSString *newURLString = nil;
+    if (kCFCoreFoundationVersionNumber >= 847.20 && kCFCoreFoundationVersionNumber <= 847.27) { // iOS 7
+        newURLString = [originalURL stringByReplacingOccurrencesOfString:@"https://gspa35-ssl.ls.apple.com" withString:@"https://gspe35-ssl.ls.apple.com"];
+    }
+    else if (kCFCoreFoundationVersionNumber < 847.20) { // iOS 6
+        newURLString = ([originalURL rangeOfString:@"hidpi"].location != NSNotFound) ? @"http://gspe21-ssl.ls.apple.com/config/prod-resources-hidpi-20" : @"http://gspe21-ssl.ls.apple.com/config/prod-resources-lodpi-20";
+    }
 
     // Return the new URL
-    return newURLString;
+    return (newURLString) ? newURLString : originalURL;
 }
 
 %end
@@ -38,6 +47,7 @@ NSString *URLPatches(NSString *baseURL) {
 %hook GEOActiveTileSet
 -(NSString*)baseURL {
     NSString *baseURL = %orig;
+    // NSLog(@"baseURL -> %@", baseURL);
     return URLPatches(baseURL);
 }
 
@@ -66,9 +76,8 @@ NSString *URLPatches(NSString *baseURL) {
 %end
 %end
 
-
 %ctor {
-	if (kCFCoreFoundationVersionNumber <= 847.27) {
+	if (kCFCoreFoundationVersionNumber <= 847.27) { // ios 8 and later don't need these
 		%init(EnableURLPatches);
 	}
 }

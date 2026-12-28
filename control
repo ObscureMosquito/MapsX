@@ -1,11 +1,12 @@
 Package: com.skyglow.mapsx
 Name: MapsX
-Version: 5.1.0
+Version: 6.0.3
 Architecture: iphoneos-arm
-Description: This tweak fixes Apple Maps and any MapView in the system (asking Siri for location...).
-Maintainer: Requis, Preloading, Pod
-Author: Requis, Preloading, Pod
-Depiction: http://cydia.skyglow.es/depictions/com.skyglow.mapsx/depictions/index.html
+Description: This tweak fixes Apple Maps and any MapKit view in the system. This includes Find My iPhone and Find My Friends.
+Maintainer: Requis, Preloading <me@preloading.dev>
+Author: Requis, Preloading <me@preloading.dev>, Pod <pod@podpod123.com>
+Depiction: http://cydia.preloading.dev/depictions/mapsx/6.0/index.html
 Icon: file:///Library/Application%20Support/com.skyglow.mapsx/MapsX-Icon.png
 Section: Tweaks
-Depends: mobilesubstrate (>= 0.9.5000), firmware (>= 6.0)
+Depends: mobilesubstrate (>= 0.9.5000), firmware (>= 6.0), bash, shell-cmds
+Recommends: com.skyglow.tlsfix

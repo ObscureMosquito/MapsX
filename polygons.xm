@@ -3,9 +3,9 @@
 #import <substrate.h>
 #import <objc/runtime.h>
 
-typedef struct PointsStruct {
-	unsigned x;
-	unsigned y;
+typedef struct PointsStruct { // changed to use signed ints because points outside the tile would have negative coordinates, and unsigned ints don't treat that nicely!
+	int x;
+	int y;
 } PointsStruct;
 
 @interface VKTriangulator : NSObject {
@@ -19,8 +19,8 @@ typedef struct PointsStruct {
 }
 -(id)init;
 -(void)dealloc;
--(id)triangulateIndicesForPoints:(PointsStruct*)points pointCount:(int)count ;
--(char)_triangulateIndicesInto:(id)arg1 ;
+-(id)triangulateIndicesForPoints:(PointsStruct*)points pointCount:(int)count;
+-(char)_triangulateIndicesInto:(id)arg1;
 @end
 
 typedef struct Node {
@@ -38,8 +38,16 @@ typedef struct {
     int ok;
 } Earcut;
 
-static inline int sign(double v) { return (v>0)-(v<0); }
+// earcut triangulation library! ported from the original js version: https://github.com/mapbox/earcut/.
+// basically a thing to turn a polygon(s) into triangles by snipping off corners. prob why it's called earcut!
+// the default ios 6/7 triangulator in vk sometimes returns empty or just wrong triangles for the more high res tiles on the ios 8/9 server
 
+// should be self explanatory, just 1 for pos, 0 for zero, -1 for neg
+static inline int sign(double v) {
+    return (v>0)-(v<0);
+}
+
+// tells which way 3 points turn, 0 means straight line
 static double area(Node *p, Node *q, Node *r) {
     return (q->y-p->y)*(r->x-q->x)-(q->x-p->x)*(r->y-q->y);
 }
@@ -53,6 +61,7 @@ static int onSegment(Node *p, Node *q, Node *r) {
     q->y<=fmax(p->y, r->y)&&q->y>=fmin(p->y, r->y);
 }
 
+// check do segments a-b and c-d intersect
 static int intersects(Node *a, Node *b, Node *c, Node *d) {
     int o1=sign(area(a, b, c)), o2=sign(area(a, b, d));
     int o3=sign(area(c, d, a)), o4=sign(area(c, d, b));
@@ -71,56 +80,67 @@ static int pointInTriangle(double ax, double ay, double bx, double by,
     (bx-px)*(cy-py)-(cx-px)*(by-py)>=0;
 }
 
+// does the line a-b head into the shape from point a?
 static int locallyInside(Node *a, Node *b) {
-    return area(a->prev, a, a->next)<0?
-    (area(a, b, a->next)>=0&&area(a, a->prev, b)>=0):
-    (area(a, b, a->prev)<0||area(a, a->next, b)<0);
+    return area(a->prev, a, a->next)<0 ? (area(a, b, a->next)>=0&&area(a, a->prev, b)>=0) : (area(a, b, a->prev)<0||area(a, a->next, b)<0);
 }
 
+// is the midpoint of a-b inside the polygon?
 static int middleInside(Node *a, Node *b) {
     Node *p=a;
     int inside=0;
     double px=(a->x+b->x)/2.0, py=(a->y+b->y)/2.0;
     do {
-        if (((p->y>py)!=(p->next->y>py))&&p->next->y!=p->y&&
-            (px<(p->next->x-p->x)*(py-p->y)/(p->next->y-p->y)+p->x))
-            inside=!inside;
+        if (((p->y>py)!=(p->next->y>py))&&p->next->y!=p->y&&(px<(p->next->x-p->x)*(py-p->y)/(p->next->y-p->y)+p->x)) inside=!inside;
         p=p->next;
     } while (p!=a);
     return inside;
 }
 
+// does a-b cross any polygon edge?
 static int intersectsPolygon(Node *a, Node *b) {
     Node *p=a;
     do {
-        if (p->index!=a->index&&p->next->index!=a->index&&
-            p->index!=b->index&&p->next->index!=b->index&&
-            intersects(p, p->next, a, b)) return 1;
+        if (p->index!=a->index&&p->next->index!=a->index&&p->index!=b->index&&p->next->index!=b->index&&intersects(p, p->next, a, b)) return 1;
         p=p->next;
     } while (p!=a);
     return 0;
 }
 
+// can we draw a line from a to b w/o crossing an edge?
 static int isValidDiagonal(Node *a, Node *b) {
-    return a->next->index!=b->index&&a->prev->index!=b->index&&!intersectsPolygon(a, b)&&
-    ((locallyInside(a, b)&&locallyInside(b, a)&&middleInside(a, b)&&
-      (area(a->prev, a, b->prev)!=0||area(a, b->prev, b)!=0))||
-     (equals(a, b)&&area(a->prev, a, a->next)>0&&area(b->prev, b, b->next)>0));
+    return a->next->index!=b->index&&a->prev->index!=b->index&&!intersectsPolygon(a, b)&&((locallyInside(a, b)&&locallyInside(b, a)&&middleInside(a, b)&&(area(a->prev, a, b->prev)!=0||area(a, b->prev, b)!=0))||(equals(a, b)&&area(a->prev, a, a->next)>0&&area(b->prev, b, b->next)>0));
 }
 
+// gets the next free point from the malloc pool
 static Node *newNode(Earcut *e, unsigned index, double x, double y) {
-    if (e->count>=e->capacity) { e->ok=0; return NULL; }
+    if (e->count>=e->capacity) {
+        e->ok=0;
+        return NULL;
+    }
     Node *n=&e->pool[e->count++];
-    n->index=index; n->x=x; n->y=y;
-    n->prev=NULL; n->next=NULL; n->steiner=0;
+    n->index=index;
+    n->x=x;
+    n->y=y;
+    n->prev=NULL;
+    n->next=NULL;
+    n->steiner=0;
     return n;
 }
 
 static Node *insertNode(Earcut *e, unsigned index, double x, double y, Node *last) {
     Node *n=newNode(e, index, x, y);
     if (!n) return last;
-    if (!last) { n->prev=n; n->next=n; }
-    else { n->next=last->next; n->prev=last; last->next->prev=n; last->next=n; }
+    if (!last) {
+        n->prev=n;
+        n->next=n;
+    }
+    else {
+        n->next=last->next;
+        n->prev=last;
+        last->next->prev=n;
+        last->next=n;
+    }
     return n;
 }
 
@@ -129,18 +149,24 @@ static void removeNode(Node *p) {
     p->prev->next=p->next;
 }
 
+// cut the shape into 2 shapes along line a-b
 static Node *splitPolygon(Earcut *e, Node *a, Node *b) {
     Node *a2=newNode(e, a->index, a->x, a->y);
     Node *b2=newNode(e, b->index, b->x, b->y);
     if (!a2||!b2) return a;
     Node *an=a->next, *bp=b->prev;
-    a->next=b; b->prev=a;
-    a2->next=an; an->prev=a2;
-    b2->next=a2; a2->prev=b2;
-    bp->next=b2; b2->prev=bp;
+    a->next=b;
+    b->prev=a;
+    a2->next=an;
+    an->prev=a2;
+    b2->next=a2;
+    a2->prev=b2;
+    bp->next=b2;
+    b2->prev=bp;
     return b2;
 }
 
+// remove repeated points/points that are all on a line
 static Node *filterPoints(Node *start, Node *end) {
     if (!start) return end;
     if (!end) end=start;
@@ -158,33 +184,38 @@ static Node *filterPoints(Node *start, Node *end) {
     return end;
 }
 
+// is this corner sticking outward enough to snip off without breaking other points?
 static int isEar(Node *ear) {
     Node *a=ear->prev, *b=ear, *c=ear->next;
     if (area(a, b, c)>=0) return 0;
     Node *p=ear->next->next;
     while (p!=ear->prev) {
-        if (pointInTriangle(a->x, a->y, b->x, b->y, c->x, c->y, p->x, p->y)&&
-            area(p->prev, p, p->next)>=0) return 0;
+        if (pointInTriangle(a->x, a->y, b->x, b->y, c->x, c->y, p->x, p->y)&&area(p->prev, p, p->next)>=0) return 0;
         p=p->next;
     }
     return 1;
 }
 
+// add a finished triangle to the output
 static void emitTriangle(Earcut *e, unsigned a, unsigned b, unsigned c) {
-    if (e->indexCount+3>e->indexCapacity) { e->ok=0; return; }
+    if (e->indexCount+3>e->indexCapacity) {
+        e->ok=0;
+        return;
+    }
     e->indices[e->indexCount++]=(uint16_t)a;
     e->indices[e->indexCount++]=(uint16_t)b;
     e->indices[e->indexCount++]=(uint16_t)c;
 }
 
+// fix the spots where 2 nearby edges cross one another
 static Node *cureLocalIntersections(Earcut *e, Node *start) {
     Node *p=start;
     do {
         Node *a=p->prev, *b=p->next->next;
-        if (!equals(a, b)&&intersects(a, p, p->next, b)&&
-            locallyInside(a, b)&&locallyInside(b, a)) {
+        if (!equals(a, b)&&intersects(a, p, p->next, b)&&locallyInside(a, b)&&locallyInside(b, a)) {
             emitTriangle(e, a->index, p->index, b->index);
-            removeNode(p); removeNode(p->next);
+            removeNode(p);
+            removeNode(p->next);
             p=start=b;
         }
         p=p->next;
@@ -194,6 +225,7 @@ static Node *cureLocalIntersections(Earcut *e, Node *start) {
 
 static void earcutLinked(Earcut *e, Node *ear, int pass);
 
+// split the shape in two, deal with each half separately
 static void splitEarcut(Earcut *e, Node *start) {
     Node *a=start;
     do {
@@ -214,6 +246,7 @@ static void splitEarcut(Earcut *e, Node *start) {
     } while (a!=start);
 }
 
+// do it in order of snipping corners, fix cross edges, then cut the shape in two as a last resort
 static void earcutLinked(Earcut *e, Node *ear, int pass) {
     if (!ear||!e->ok) return;
     Node *stop=ear, *prev, *next;
@@ -236,7 +269,6 @@ static void earcutLinked(Earcut *e, Node *ear, int pass) {
     }
 }
 
-
 @interface VGLVertexArrayObject : NSObject <NSCoding> {
 	unsigned _VAO;
 	unsigned _VBO;
@@ -258,18 +290,31 @@ static void earcutLinked(Earcut *e, Node *ear, int pass) {
 }
 @end
 
-@interface VKMapModel : NSObject
-- (int)tileStyleForMapLayer:(unsigned int)layer;
-- (void)configureTileSources;
-@end
-
 %group EnablePolygonPatches
 %hook VKTriangulator
 
 - (NSMutableData *)triangulateIndicesForPoints:(PointsStruct *)points pointCount:(int)pointCount {
     NSMutableData *result=%orig;
-    if (result&&[result length]>0) return result;
+    // the default triangulator sometimes returns wrong triangles. so verify the area is correct, and fall back to earcut if needed.
+    if (result&&[result length]>0) {
+        const uint16_t *idx=(const uint16_t *)[result bytes];
+        unsigned cnt=(unsigned)([result length]/2);
+        double tri=0;
+        double poly=0;
+        BOOL ok=YES;
+        for (unsigned k=0; k+2<cnt; k+=3) {
+            if (idx[k] >= pointCount||idx[k+1] >= pointCount||idx[k+2] >= pointCount) {
+                ok=NO;
+                break;
+            }
+            double ax = points[idx[k]].x, ay = points[idx[k]].y, bx = points[idx[k+1]].x, by = points[idx[k+1]].y, cx = points[idx[k+2]].x, cy = points[idx[k+2]].y;
+            tri+=fabs((bx-ax)*(cy-ay)-(cx-ax)*(by-ay))/2;
+        }
+        for (int i=0, j=pointCount-1; i<pointCount; j=i++) poly+=(double)points[j].x*points[i].y-(double)points[i].x*points[j].y;
+        if (ok&&fabs(tri-fabs(poly)/2)<1.0) return result;
+    }
     if (pointCount<3||pointCount>65535) return result;
+    // make our own triangles here
     uint16_t *ring=(uint16_t *)malloc(pointCount*sizeof(uint16_t));
     if (!ring) return result;
     unsigned int n=0;
@@ -285,7 +330,10 @@ static void earcutLinked(Earcut *e, Node *ear, int pass) {
         uint16_t a=ring[0], b=ring[n-1];
         if (points[a].x==points[b].x&&points[a].y==points[b].y) n--;
     }
-    if (n<3) { free(ring); return result; }
+    if (n<3) {
+        free(ring);
+        return result;
+    }
     unsigned int total=n;
     double sum=0;
     unsigned int j=n-1;
@@ -300,23 +348,29 @@ static void earcutLinked(Earcut *e, Node *ear, int pass) {
     e.pool=(Node *)malloc(sizeof(Node)*e.capacity);
     e.indexCapacity=(total+8)*3;
     e.indices=(uint16_t *)malloc(sizeof(uint16_t)*e.indexCapacity);
-    e.count=0; e.indexCount=0; e.ok=1;
-    if (!e.pool||!e.indices) { free(e.pool); free(e.indices); free(ring); return result; }
+    e.count=0;
+    e.indexCount=0;
+    e.ok=1;
+    if (!e.pool||!e.indices) {
+        free(e.pool);
+        free(e.indices);
+        free(ring);
+        return result;
+    }
     Node *last=NULL;
     if (sum>0) {
-        for (unsigned int i=0; i<n; i++)
-            last=insertNode(&e, ring[i], points[ring[i]].x, points[ring[i]].y, last);
+        for (unsigned int i=0; i<n; i++) last=insertNode(&e, ring[i], points[ring[i]].x, points[ring[i]].y, last);
     } else {
-        for (int i=(int)n-1; i>=0; i--)
-            last=insertNode(&e, ring[i], points[ring[i]].x, points[ring[i]].y, last);
+        for (int i=(int)n-1; i>=0; i--) last=insertNode(&e, ring[i], points[ring[i]].x, points[ring[i]].y, last);
     }
     Node *outer=filterPoints(last, NULL);
-    if (e.ok&&outer&&outer->next!=outer->prev)
-        earcutLinked(&e, outer, 0);
+    if (e.ok&&outer&&outer->next!=outer->prev) earcutLinked(&e, outer, 0);
+    // copy out the triangles, use orig if the earcut for some reason failed
     NSMutableData *out=nil;
-    if (e.ok&&e.indexCount>=3)
-        out=[[NSData dataWithBytes:e.indices length:e.indexCount*sizeof(uint16_t)] mutableCopy];
-    free(e.pool); free(e.indices); free(ring);
+    if (e.ok&&e.indexCount>=3) out=[[NSData dataWithBytes:e.indices length:e.indexCount*sizeof(uint16_t)] mutableCopy];
+    free(e.pool);
+    free(e.indices);
+    free(ring);
     return out?out:result;
 }
 
@@ -324,23 +378,21 @@ static void earcutLinked(Earcut *e, Node *ear, int pass) {
 
 %hook VGLVertexArrayObject
 
+// stop a mesh from getting too big to index
 - (unsigned short*)reserveIndices:(int)requestedCount {
     unsigned int mode = MSHookIvar<unsigned int>(self, "_indexBufferMode");
     int *indexCounts = MSHookIvar<int[2]>(self, "_indexCount");
     int currentCount = indexCounts[mode];
     const unsigned int MAX_16BIT_INDICES = 0x10000;
-    if ((unsigned int)(currentCount + requestedCount) <= MAX_16BIT_INDICES) {
-        return %orig;
-    } else {
-        return NULL;
-    }
+    if ((unsigned int)(currentCount + requestedCount) <= MAX_16BIT_INDICES) return %orig;
+    else return NULL;
 }
 
 %end
 %end
 
 %ctor {
-	if (kCFCoreFoundationVersionNumber <= 847.27) {
+	if (kCFCoreFoundationVersionNumber <= 847.27) { // only do it for ios 7 and lower cause ios 8 and later have a capable parser
 		%init(EnablePolygonPatches);
 	}
 }

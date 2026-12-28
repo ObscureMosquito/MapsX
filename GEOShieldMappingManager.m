@@ -22,20 +22,13 @@
 }
 
 +(void)initForUse {
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSError *error = [[self sharedManager] loadShieldsFile];
-        if (error) {
-            NSLog(@"[MapsX] failed to load shield maps!!! error -> %@, retrying in four seconds...", error);
-            [NSTimer scheduledTimerWithTimeInterval:4.0
-                target:[self sharedManager]
-                selector:@selector(loadShieldsFile)
-                userInfo:nil
-                repeats:NO];
-
-        } else {
-            NSLog(@"[MapsX] loaded shield maps version %i", [[self sharedManager] dataVersion]);
-        }
-    });
+    // first try at loading is blocking so we don't get some sad shields
+    NSError *error = [[self sharedManager] loadShieldsFile];
+    if (error) {
+        NSLog(@"[MapsX] failed to load shield maps!!! error -> %@", error);
+    } else {
+        NSLog(@"[MapsX] loaded shield maps version %i", [[self sharedManager] dataVersion]);
+    }
 }
 
 +(void)cacheToFile {
@@ -49,7 +42,6 @@
     NSError *error = nil;
     NSData *data = [NSData dataWithContentsOfFile:@"/private/var/mobile/Library/Caches/GeoServices/shield_maps.dat" options:0 error:&error];
     if (error) {
-        NSLog(@"[MapsX] an error occured loading the shield maps! error: %@", error);
         return error;
     }
 
@@ -62,7 +54,7 @@
 -(void)loadShieldsOnline {
     NSLog(@"[MapsX] downloading latest shield info...");
     NSURL *url = [NSURL URLWithString:@"http://preloading.dev/tweaks/mapsx/shield_maps.dat"]; // no point in having this be HTTPS.
-    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:60.0];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:8.0];
     [request setHTTPMethod:@"GET"];
 
     self->_connection =
@@ -82,16 +74,35 @@
     [self->_recievedData appendData:data];
 }
 
-
 - (void)connectionDidFinishLoading:(NSURLConnection *)connection {
     NSLog(@"[MapsX] got new shield data!");
-    self->_hasFetchedFromOnline = YES;
     NSError *error = [self loadMappingsFromData:self->_recievedData];
     if (error) {
         NSLog(@"[MapsX] Failed to parse downloaded shield maps!!!");
         return;
     }
-    [self->_recievedData writeToFile:@"/private/var/mobile/Library/Caches/GeoServices/shield_maps.dat" atomically:YES];
+    self->_hasFetchedFromOnline = YES;
+    self.pendingShieldData = self->_recievedData;
+    [self savePendingShieldDataFromAttempt:0 toAttempt:700];
+}
+
+- (void)savePendingShieldDataFromAttempt:(int)attempt toAttempt:(int)limit {
+    NSData *data = self.pendingShieldData;
+    if (!data) return; // already saved it
+    [[NSFileManager defaultManager] createDirectoryAtPath:@"/private/var/mobile/Library/Caches/GeoServices" withIntermediateDirectories:YES attributes:nil error:nil];
+    BOOL isDirectory = NO;
+    if ([[NSFileManager defaultManager] fileExistsAtPath:@"/private/var/mobile/Library/Caches/GeoServices" isDirectory:&isDirectory] && isDirectory) {
+        if ([data writeToFile:@"/private/var/mobile/Library/Caches/GeoServices/shield_maps.dat" atomically:YES]) self.pendingShieldData = nil;
+        else NSLog(@"[MapsX] failed to write shield maps to disk");
+        return;
+    }
+    if (attempt >= limit) {
+        NSLog(@"[MapsX] GeoServices directory never appeared after %i attempts, gave up saving shield data", attempt);
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        [self savePendingShieldDataFromAttempt:attempt + 1 toAttempt:limit];
+    });
 }
 
 - (void)connection:(NSURLConnection *)connection didFailWithError:(NSError *)error {
@@ -108,7 +119,7 @@
         // shield maps
         NSMutableDictionary *shieldMaps = [[NSMutableDictionary alloc] initWithCapacity:pack.shields.count];
         for (MapMessage *message in pack.shields) {
-            shieldMaps[@(message.currentId)] = @(message.oldId);
+            shieldMaps[@((int)message.currentId)] = @(message.oldId);
         }
         self->_shieldMappings = [shieldMaps copy];
 
@@ -128,6 +139,10 @@
 }
 
 -(int)translateShieldMap:(int)map {
+    if (!_shieldMappings) {
+        NSLog(@"[MapsX] no shield mappings! calling loadShieldsFile again.");
+        [self loadShieldsFile];
+    }
     return [self->_shieldMappings[@(map)] integerValue];
 }
 -(int)translateIconMap:(uint64_t)map {
