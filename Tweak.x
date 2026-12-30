@@ -83,7 +83,6 @@ typedef struct GEOTileKey {
     NSLog(@"[MapsX] Resource Loader URL: %@", baseURLString);
     return %orig;
 }
-
 %end
 
 // %hook GEOResourceManifestManager
