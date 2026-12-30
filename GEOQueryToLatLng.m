@@ -74,7 +74,7 @@ NSString *customURLEncode(NSString *string) {
 @interface NSObject (MapsX)
 + (id)sharedSearchRequester;
 + (id)newGEOSearchRequest;
-- (void)search:(id)request timeout:(int)timeout useBackgroundConnection:(BOOL)useBackgroundConnection finished:(void (^)(id response))finished spellingSuggestion:(void (^)(void))spellingSuggestion refinement:(void (^)(void))refinement networkActivity:(void (^)(BOOL active))networkActivity error:(void (^)(id error))error;
+- (void)search:(id)request finished:(void (^)(id response))finished spellingSuggestion:(void (^)(void))spellingSuggestion refinement:(void (^)(void))refinement networkActivity:(void (^)(BOOL active))networkActivity error:(void (^)(id error))error;
 @end
 
 static NSMutableDictionary *placeByMuid = nil;
@@ -91,7 +91,7 @@ static NSMutableDictionary *placeByMuid = nil;
     [request setValue:@1 forKey:@"maxResults"];
     __block id place = nil;
     __block BOOL done = NO;
-    [[NSClassFromString(@"GEOSearchRequester") sharedSearchRequester] search:request timeout:5 useBackgroundConnection:NO finished:^(id response) {
+    [[NSClassFromString(@"GEOSearchRequester") sharedSearchRequester] search:request finished:^(id response) {
         if ([response isKindOfClass:NSClassFromString(@"GEOPlaceSearchResponse")]) place = [[[response placeResults] firstObject] place];
         done = YES;
     } spellingSuggestion:^{
