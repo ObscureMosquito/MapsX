@@ -5,10 +5,8 @@
 #include <Foundation/NSDictionary.h>
 #include <Foundation/NSString.h>
 #import <CoreFoundation/CoreFoundation.h>
-#import "GEOTokenManager.h"
 #import "GEOQueryToLatLng.h"
 #import "GeoHeaders.h"
-#import <CoreLocation/CoreLocation.h>
 
 // Custom URL decoding function, i duplicated this because im tired
 NSString *customURLDecode(NSString *string) {
@@ -73,94 +71,59 @@ NSString *customURLEncode(NSString *string) {
     return result;
 }
 
+@interface NSObject (MapsX)
++ (id)sharedSearchRequester;
++ (id)newGEOSearchRequest;
+- (void)search:(id)request timeout:(int)timeout useBackgroundConnection:(BOOL)useBackgroundConnection finished:(void (^)(id response))finished spellingSuggestion:(void (^)(void))spellingSuggestion refinement:(void (^)(void))refinement networkActivity:(void (^)(BOOL active))networkActivity error:(void (^)(id error))error;
+@end
+
+static NSMutableDictionary *placeByMuid = nil;
+
 @interface GEOQueryToLatLng ()
 @end
 
 @implementation GEOQueryToLatLng
 
-+(NSError*)getQueryToLatLng:(NSString*)query region:(GEOMapRegion*)currentMapRegion out:(GEOWaypointID*)output{
-    NSMutableString *queryURL = [NSMutableString stringWithFormat:@"https://api.apple-mapkit.com/v1/search?q=%@&searchRegion=%f,%f,%f,%f", customURLEncode(query), currentMapRegion.northLat, currentMapRegion.eastLng, currentMapRegion.southLat, currentMapRegion.westLng];
-    CLLocation *userLocation = [[[CLLocationManager alloc] init] location];
-    if (userLocation) [queryURL appendFormat:@"&userLocation=%f,%f", userLocation.coordinate.latitude, userLocation.coordinate.longitude];
-    NSString *token = [[GEOTokenManager sharedManager] currentAccessToken];
-    
-    // make request
-    NSURL *url = [NSURL URLWithString:queryURL];
-    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
-                                                           cachePolicy:NSURLRequestUseProtocolCachePolicy
-                                                       timeoutInterval:7.0];
-    
-    [request setHTTPMethod:@"GET"];
-    [request addValue:[NSString stringWithFormat:@"Bearer %@", token] forHTTPHeaderField:@"Authorization"];
-    
-    NSLog(@"[MapsX] URL is %@", queryURL);
-    
-    
-    NSURLResponse *response = nil;
-    NSError *error = nil;
-    NSData *responseData = [NSURLConnection sendSynchronousRequest:request // its a blocking thread, but theres not much i can do.
-                                                 returningResponse:&response
-                                                             error:&error];
-    
-    if (error) {
-        NSLog(@"[MapsX] Request failed to get more info on directions query: %@", [error localizedDescription]);
-        return error;
++(void)getQueryToLatLng:(NSString*)query region:(GEOMapRegion*)currentMapRegion out:(GEOWaypointID*)output{
+    id request = [NSClassFromString(@"GEOSearchRequest") newGEOSearchRequest];
+    [request setValue:query forKey:@"search"];
+    [request setValue:currentMapRegion forKey:@"mapRegion"];
+    [request setValue:@1 forKey:@"maxResults"];
+    __block id place = nil;
+    __block BOOL done = NO;
+    [[NSClassFromString(@"GEOSearchRequester") sharedSearchRequester] search:request timeout:5 useBackgroundConnection:NO finished:^(id response) {
+        if ([response isKindOfClass:NSClassFromString(@"GEOPlaceSearchResponse")]) place = [[[response placeResults] firstObject] place];
+        done = YES;
+    } spellingSuggestion:^{
+    } refinement:^{
+    } networkActivity:nil error:^(id error) {
+        done = YES;
+    }]; // oh my god what the fuck did i just write
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:6.0];
+    while (!done && [deadline timeIntervalSinceNow] > 0) {
+        if (![[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]]) [NSThread sleepForTimeInterval:0.01];
     }
-    
-    error = nil;
-    id object = [NSJSONSerialization
-                 JSONObjectWithData:responseData
-                 options:0
-                 error:&error];
-    
-    if(error) {
-        NSLog(@"[MapsX] Failed to decode location query JSON: %@", [error localizedDescription]);
-        return error;
+
+    if (!place) {
+        NSLog(@"[MapsX] failed to get more info for location: %@", query);
+        return;
     }
-    
-    if([object isKindOfClass:[NSDictionary class]])
-    {
-        NSDictionary *data = object;
-        
-        if ([data[@"results"] isKindOfClass:[NSArray class]] && ([data[@"results"] count] > 0)) {
-            NSDictionary *mapPlace = data[@"results"][0];
-                // hopefully a valid place. i hope
-                
-                // Lat long
-                if ([mapPlace[@"center"] isKindOfClass:[NSDictionary class]]) {
-                    NSDictionary *locationInfo = mapPlace[@"center"];
-                    GEOLatLng *locationHint = [GEOLatLng alloc];
-                    [locationHint setValue:locationInfo[@"lat"] forKey:@"_lat"];
-                    [locationHint setValue:locationInfo[@"lng"] forKey:@"_lng"];
-                    output.locationHint = locationHint;
-                }
-                if ([mapPlace[@"name"] isKindOfClass:[NSString class]]) {
-                    output.placeNameHint = mapPlace[@"name"];
-                }
-                
-                // address lines
-                if ([mapPlace[@"formattedAddressLines"] isKindOfClass:[NSArray class]]) { // not exact but close enough
-                    output.formattedAddressLineHints = mapPlace[@"formattedAddressLines"];
-                }
-                
-                // structured address
-                output.addressHint = [GEOStructuredAddress alloc];
-                if (mapPlace[@"administrativeArea"]) { output.addressHint.administrativeArea = mapPlace[@"administrativeArea"]; }
-                if (mapPlace[@"subAdministrativeArea"]) { output.addressHint.subAdministrativeArea = mapPlace[@"subAdministrativeArea"]; }
-                if (mapPlace[@"locality"]) { output.addressHint.locality = mapPlace[@"locality"]; }
-                if (mapPlace[@"postCode"]) { output.addressHint.postCode = mapPlace[@"postCode"]; }
-                if (mapPlace[@"thoroughfare"]) { output.addressHint.thoroughfare = mapPlace[@"thoroughfare"]; }
-                if (mapPlace[@"subThoroughfare"]) { output.addressHint.subThoroughfare = mapPlace[@"subThoroughfare"]; }
-                if (mapPlace[@"fullThoroughfare"]) { output.addressHint.fullThoroughfare = mapPlace[@"fullThoroughfare"]; }
-                
-                return nil;
-        } else {
-            return [NSError errorWithDomain:@"maps result either does not exist, or is blank" code:1 userInfo:nil];
-        }
+
+    output.placeNameHint = [place valueForKey:@"name"];
+    output.locationHint = [place valueForKey:@"center"];
+    output.formattedAddressLineHints = [[place address] valueForKey:@"formattedAddressLines"];
+    output.addressHint = [[place address] valueForKey:@"structuredAddress"];
+
+    if ([place businessCount]) {
+        output.muid = [[[place businessAtIndex:0] valueForKey:@"uID"] unsignedLongLongValue];
+        output.resultProviderId = [[place valueForKey:@"localSearchProviderID"] longLongValue];
+        if (!placeByMuid) placeByMuid = [NSMutableDictionary dictionary];
+        placeByMuid[@(output.muid)] = place;
     }
-    else
-    {
-        return [NSError errorWithDomain:@"decoded json was not a dictionary" code:1 userInfo:nil];
-    }
+}
++(id)placeForMuid:(unsigned long long)muid {
+    id place = placeByMuid[@(muid)];
+    [placeByMuid removeObjectForKey:@(muid)];
+    return place;
 }
 @end
