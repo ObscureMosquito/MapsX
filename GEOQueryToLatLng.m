@@ -121,9 +121,11 @@ static NSMutableDictionary *placeByMuid = nil;
         placeByMuid[@(output.muid)] = place;
     }
 }
+
 +(id)placeForMuid:(unsigned long long)muid {
     id place = placeByMuid[@(muid)];
     [placeByMuid removeObjectForKey:@(muid)];
     return place;
 }
+
 @end
