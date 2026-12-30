@@ -40,7 +40,7 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
                     [waypointId writeData:[latlong data] forTag:3];
                     if (![placeRequest valueForKey:@"_address"] && !search) {
                         id geocodedPlace = [GEOQueryToLatLng placeForLatitude:[lat doubleValue] longitude:[lng doubleValue]];
-                        lookedUpName = [[[geocodedPlace address] valueForKey:@"formattedAddressLines"] firstObject];
+                        lookedUpName = [[[geocodedPlace address] valueForKey:@"formattedAddressLines"] componentsJoinedByString:@", "];
                         *searchedPlace = geocodedPlace;
                     }
                 }
