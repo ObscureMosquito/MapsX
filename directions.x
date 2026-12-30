@@ -8,7 +8,7 @@
 static NSMutableArray *waypointNames = nil;
 static NSMutableArray *waypointPlaces = nil;
 
-static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoint, GEOMapRegion *currentMapRegion, unsigned long long *muid) {
+static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoint, GEOMapRegion *currentMapRegion, id *searchedPlace) {
     NSString *lookedUpName = nil;
     // I'm not sure of all the types but,
     // 2 = place search result?
@@ -38,6 +38,11 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
                     [latlong writeDouble:[lat doubleValue] forTag:1];
                     [latlong writeDouble:[lng doubleValue] forTag:2];
                     [waypointId writeData:[latlong data] forTag:3];
+                    if (![placeRequest valueForKey:@"_address"] && !search) {
+                        id geocodedPlace = [GEOQueryToLatLng placeForLatitude:[lat doubleValue] longitude:[lng doubleValue]];
+                        lookedUpName = [[[geocodedPlace address] valueForKey:@"formattedAddressLines"] firstObject];
+                        *searchedPlace = geocodedPlace;
+                    }
                 }
             }
             GEOAddress *address = [placeRequest valueForKey:@"_address"]; // if it has it.
@@ -69,7 +74,7 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
                         GEOWaypointID *waypointID = [[GEOWaypointID alloc] init];
                         [GEOQueryToLatLng getQueryToLatLng:search region:currentMapRegion out:waypointID];
                         lookedUpName = waypointID.placeNameHint;
-                        *muid = waypointID.muid;
+                        if (waypointID.muid) *searchedPlace = [GEOQueryToLatLng placeForMuid:waypointID.muid];
                         waypointID.placeNameHint = nil; // match original request just in case
                         [waypointID writeTo:waypointId]; // crimes
                     } else {
@@ -172,9 +177,8 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
     waypointPlaces = [NSMutableArray array];
     for (id waypoint in [self valueForKey:@"_waypoints"]) {
         PBDataWriter *dataWriter = [[PBDataWriter alloc] init];
-        unsigned long long muid = 0;
-        NSString *name = writeWaypointAsTyped(dataWriter, waypoint, currentMapRegion, &muid);
-        id searchedPlace = muid ? [GEOQueryToLatLng placeForMuid:muid] : nil;
+        id searchedPlace = nil;
+        NSString *name = writeWaypointAsTyped(dataWriter, waypoint, currentMapRegion, &searchedPlace);
         [waypointNames addObject:name ?: [NSNull null]];
         [waypointPlaces addObject:searchedPlace ?: [NSNull null]];
         [writer writeData:[dataWriter data] forTag:22]; // waypointTyped
