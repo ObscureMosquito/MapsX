@@ -77,13 +77,13 @@ typedef struct GEOTileKey {
 
 
 
-%hook GEOResourceLoader
+// %hook GEOResourceLoader
 
--(id)initWithTileGroupIdentifier:(int)groupIdentifier uniqueIdentifier:(id)uniqueIdentifier targetDirectory:(id)targetDirectory baseURLString:(NSString*)baseURLString isFirstLoad:(BOOL)isFirstLoad {
-    NSLog(@"[MapsX] Resource Loader URL: %@", baseURLString);
-    return %orig;
-}
-%end
+// -(id)initWithTileGroupIdentifier:(int)groupIdentifier uniqueIdentifier:(id)uniqueIdentifier targetDirectory:(id)targetDirectory baseURLString:(NSString*)baseURLString isFirstLoad:(BOOL)isFirstLoad {
+//     NSLog(@"[MapsX] Resource Loader URL: %@", baseURLString);
+//     return %orig;
+// }
+// %end
 
 // %hook GEOResourceManifestManager
 
@@ -95,22 +95,22 @@ typedef struct GEOTileKey {
 
 // %end
 
-%hook GEONameInfo 
--(NSString*)shield {
-    id orig = %orig;
-    NSLog(@"[MapsX] shield = %@", orig);
-    return orig;
-}
-%end
+// %hook GEONameInfo 
+// -(NSString*)shield {
+//     id orig = %orig;
+//     NSLog(@"[MapsX] shield = %@", orig);
+//     return orig;
+// }
+// %end
 
 
-%hook GEOVFeature
--(id)shieldLabelTypes {
-    id orig = %orig;
-    NSLog(@"[MapsX] shieldTypes = %@", orig);
-    return orig;
-}
-%end
+// %hook GEOVFeature
+// -(id)shieldLabelTypes {
+//     id orig = %orig;
+//     NSLog(@"[MapsX] shieldTypes = %@", orig);
+//     return orig;
+// }
+// %end
 
 // void __cdecl -[GEOResourceManifestServerLocalProxy connectionDidFinishLoading:](
 //         GEOResourceManifestServerLocalProxy *self,

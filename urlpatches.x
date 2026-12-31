@@ -8,7 +8,7 @@
 
 - (id)_manifestURL {
     id originalURL = %orig;
-    NSLog(@"[MapsX] Original Manifest URL: %@", originalURL);
+    // NSLog(@"[MapsX] Original Manifest URL: %@", originalURL);
 
     NSString *newURLString = nil;
     if (kCFCoreFoundationVersionNumber >= 847.20 && kCFCoreFoundationVersionNumber <= 847.27) { // iOS 7

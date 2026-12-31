@@ -5,7 +5,6 @@
 #include <Foundation/NSDictionary.h>
 #include <Foundation/NSString.h>
 #import <CoreFoundation/CoreFoundation.h>
-#import <UIKit/UIKit.h>
 #import <CoreLocation/CoreLocation.h>
 #import "GEOQueryToLatLng.h"
 #import "GeoHeaders.h"
@@ -80,6 +79,8 @@ NSString *customURLEncode(NSString *string) {
 + (id)sharedGeocodeRequester;
 - (id)initReverseGeocodeWithCoordinate:(CLLocationCoordinate2D)coordinate includeBusinessOptions:(BOOL)includeBusinessOptions;
 - (void)reverseGeocode:(id)request success:(void (^)(id result))success networkActivity:(void (^)(void))networkActivity error:(void (^)(id error))error;
++ (unsigned short)provider;
+- (id)initDisplayableSearchRequest;
 @end
 
 static NSMutableDictionary *placeByMuid = nil;
@@ -90,7 +91,7 @@ static NSMutableDictionary *placeByMuid = nil;
 @implementation GEOQueryToLatLng
 
 +(void)getQueryToLatLng:(NSString*)query region:(GEOMapRegion*)currentMapRegion out:(GEOWaypointID*)output{
-    id request = [NSClassFromString(@"GEOSearchRequest") newGEOSearchRequest];
+    id request = kCFCoreFoundationVersionNumber < 847.20 ? [NSClassFromString(@"GEOSearchRequest") newGEOSearchRequest] : [[NSClassFromString(@"GEOSearchRequest") alloc] initDisplayableSearchRequest];
     [request setValue:query forKey:@"search"];
     [request setValue:currentMapRegion forKey:@"mapRegion"];
     [request setValue:@1 forKey:@"maxResults"];
@@ -135,7 +136,7 @@ static NSMutableDictionary *placeByMuid = nil;
 
 +(id)placeForLatitude:(double)latitude longitude:(double)longitude {
     id request = [[NSClassFromString(@"GEOGeocodeRequest") alloc] initReverseGeocodeWithCoordinate:CLLocationCoordinate2DMake(latitude, longitude) includeBusinessOptions:NO];
-    [request setValue:[(id)[[UIApplication sharedApplication] delegate] valueForKey:@"geocodeProvider"] forKey:@"geocodeProvider"];
+    [request setValue:@([NSClassFromString(@"GEOVoltaireGeocodeProvider") provider]) forKey:@"geocodeProvider"];
     __block id place = nil;
     __block BOOL done = NO;
     [[NSClassFromString(@"GEOGeocodeRequester") sharedGeocodeRequester] reverseGeocode:request success:^(id result) {
