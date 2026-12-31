@@ -2,8 +2,6 @@
 #import "GeoHeaders.h"
 #import "GEONewerClasses.h"
 
-NSString *customURLEncode(NSString *string);
-NSString *customURLDecode(NSString *string);
 @interface GEOQueryToLatLng : NSObject
 
 +(void)getQueryToLatLng:(NSString*)query region:(GEOMapRegion*)currentMapRegion out:(GEOWaypointID*)output;

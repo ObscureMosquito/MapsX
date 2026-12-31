@@ -1,32 +1,31 @@
 #include <Foundation/Foundation.h>
-#import "GEOTokenManager.h"
-#import "GEOQueryToLatLng.h"
+// #import "GEOTokenManager.h"
 #import <execinfo.h>
 #import <objc/message.h>
 #import <CommonCrypto/CommonCrypto.h>
 
-NSString *customURLEncode(NSString *string) {
-    if (!string) return nil;
+// NSString *customURLEncode(NSString *string) {
+//     if (!string) return nil;
     
-    // Characters that don't need encoding in URLs
-    NSString *reservedChars = @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+//     // Characters that don't need encoding in URLs
+//     NSString *reservedChars = @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
     
-    NSMutableString *result = [NSMutableString string];
-    NSUInteger length = [string length];
+//     NSMutableString *result = [NSMutableString string];
+//     NSUInteger length = [string length];
     
-    for (NSUInteger i = 0; i < length; i++) {
-        unichar c = [string characterAtIndex:i];
-        if ([reservedChars rangeOfString:[NSString stringWithFormat:@"%C", c]].location != NSNotFound) {
-            // Character doesn't need encoding
-            [result appendFormat:@"%C", c];
-        } else {
-            // Character needs encoding
-            [result appendFormat:@"%%%02X", c];
-        }
-    }
+//     for (NSUInteger i = 0; i < length; i++) {
+//         unichar c = [string characterAtIndex:i];
+//         if ([reservedChars rangeOfString:[NSString stringWithFormat:@"%C", c]].location != NSNotFound) {
+//             // Character doesn't need encoding
+//             [result appendFormat:@"%C", c];
+//         } else {
+//             // Character needs encoding
+//             [result appendFormat:@"%%%02X", c];
+//         }
+//     }
     
-    return result;
-}
+//     return result;
+// }
 
 typedef struct SessionID {
 	unsigned long long var0;
