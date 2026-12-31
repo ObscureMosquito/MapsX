@@ -59,10 +59,10 @@ static NSMutableDictionary *placeByMuid = nil;
 
     if ([place businessCount]) {
         output.muid = [[[place businessAtIndex:0] valueForKey:@"uID"] unsignedLongLongValue];
-        output.resultProviderId = [[place valueForKey:@"localSearchProviderID"] longLongValue];
-        if (!placeByMuid) placeByMuid = [NSMutableDictionary dictionary];
-        placeByMuid[@(output.muid)] = place;
+        output.resultProviderId = [[place valueForKey:@"localSearchProviderID"] longLongValue];  
     }
+    if (!placeByMuid) placeByMuid = [NSMutableDictionary dictionary];
+    placeByMuid[@(output.muid)] = place;
 }
 
 +(id)placeForMuid:(unsigned long long)muid {
