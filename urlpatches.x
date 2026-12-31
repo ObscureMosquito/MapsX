@@ -8,14 +8,14 @@
 
 - (id)_manifestURL {
     id originalURL = %orig;
-    NSLog(@"[MapsX] Original Manifest URL: %@", originalURL);
+    // NSLog(@"[MapsX] Original Manifest URL: %@", originalURL);
 
     NSString *newURLString = nil;
     if (kCFCoreFoundationVersionNumber >= 847.20 && kCFCoreFoundationVersionNumber <= 847.27) { // iOS 7
-        newURLString = [originalURL stringByReplacingOccurrencesOfString:@"https://gspa35-ssl.ls.apple.com" withString:@"https://gspe35-ssl.ls.apple.com"];
+        newURLString = [originalURL stringByReplacingOccurrencesOfString:@"https://gspa35-ssl.ls.apple.com" withString:@"http://gspe35-ssl.ls.apple.com"];
     }
     else if (kCFCoreFoundationVersionNumber < 847.20) { // iOS 6
-        newURLString = ([originalURL rangeOfString:@"hidpi"].location != NSNotFound) ? @"http://gspe21-ssl.ls.apple.com/config/prod-resources-hidpi-20" : @"http://gspe21-ssl.ls.apple.com/config/prod-resources-lodpi-20";
+        newURLString = [originalURL stringByReplacingOccurrencesOfString:@"http://gspa21.ls.apple.com" withString:@"http://gspe21-ssl.ls.apple.com"];
     }
 
     // Return the new URL

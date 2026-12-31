@@ -6,8 +6,9 @@
 #import "GEOQueryToLatLng.h"
 
 static NSMutableArray *waypointNames = nil;
+static NSMutableArray *waypointPlaces = nil;
 
-static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoint, GEOMapRegion *currentMapRegion) {
+static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoint, GEOMapRegion *currentMapRegion, id *searchedPlace) {
     NSString *lookedUpName = nil;
     // I'm not sure of all the types but,
     // 2 = place search result?
@@ -37,6 +38,11 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
                     [latlong writeDouble:[lat doubleValue] forTag:1];
                     [latlong writeDouble:[lng doubleValue] forTag:2];
                     [waypointId writeData:[latlong data] forTag:3];
+                    if (![placeRequest valueForKey:@"_address"] && !search) {
+                        id geocodedPlace = [GEOQueryToLatLng placeForLatitude:[lat doubleValue] longitude:[lng doubleValue]];
+                        lookedUpName = [[[geocodedPlace address] valueForKey:@"formattedAddressLines"] componentsJoinedByString:@", "];
+                        *searchedPlace = geocodedPlace;
+                    }
                 }
             }
             GEOAddress *address = [placeRequest valueForKey:@"_address"]; // if it has it.
@@ -66,15 +72,11 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
                     if (currentMapRegion) { 
                         NSLog(@"[MapsX] generating new data");
                         GEOWaypointID *waypointID = [[GEOWaypointID alloc] init];
-                        NSError *error = [GEOQueryToLatLng getQueryToLatLng:search region:currentMapRegion out:waypointID];
-                        if (!error) {
-                            // nice
-                            lookedUpName = waypointID.placeNameHint;
-                            waypointID.placeNameHint = nil; // match original request just in case
-                            [waypointID writeTo:waypointId]; // crimes
-                        } else {
-                            NSLog(@"[MapsX] Failed to get more info for location: %@", error);
-                        }
+                        [GEOQueryToLatLng getQueryToLatLng:search region:currentMapRegion out:waypointID];
+                        lookedUpName = waypointID.placeNameHint;
+                        if (waypointID.muid) *searchedPlace = [GEOQueryToLatLng placeForMuid:waypointID.muid];
+                        waypointID.placeNameHint = nil; // match original request just in case
+                        [waypointID writeTo:waypointId]; // crimes
                     } else {
                         NSLog(@"[MapsX] Uhhhh we don't have currentMapRegion, thats fun!");
                     }
@@ -172,10 +174,13 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
     
     
     waypointNames = [NSMutableArray array];
+    waypointPlaces = [NSMutableArray array];
     for (id waypoint in [self valueForKey:@"_waypoints"]) {
         PBDataWriter *dataWriter = [[PBDataWriter alloc] init];
-        NSString *name = writeWaypointAsTyped(dataWriter, waypoint, currentMapRegion);
+        id searchedPlace = nil;
+        NSString *name = writeWaypointAsTyped(dataWriter, waypoint, currentMapRegion, &searchedPlace);
         [waypointNames addObject:name ?: [NSNull null]];
+        [waypointPlaces addObject:searchedPlace ?: [NSNull null]];
         [writer writeData:[dataWriter data] forTag:22]; // waypointTyped
     }
 
@@ -196,13 +201,19 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
     for (unsigned int i = 0; i < [self placeSearchResponsesCount] && i < waypointNames.count; i++) {
         NSString *waypointName = waypointNames[i];
         if (![waypointName isKindOfClass:[NSString class]]) continue;
+        id searchedPlace = waypointPlaces[i];
         for (GEOPlaceResult *placeResult in [[self placeSearchResponseAtIndex:i] placeResults]) {
             GEOPlace *place = [placeResult place];
-            if (![place address]) [place setAddress:[[NSClassFromString(@"GEOAddress") alloc] init]];
+            if (![place address]) [place setAddress:[[%c(GEOAddress) alloc] init]];
             [[place address] setFormattedAddressLines:[NSMutableArray arrayWithObject:waypointName]];
+            if (![searchedPlace isKindOfClass:[NSNull class]]) {
+                [[place address] setValue:[[searchedPlace address] valueForKey:@"structuredAddress"] forKey:@"structuredAddress"];
+                if (![place businessCount]) [place setValue:[searchedPlace valueForKey:@"business"] forKey:@"business"];
+            }
         }
     }
     waypointNames = nil;
+    waypointPlaces = nil;
     return orig;
 }
 

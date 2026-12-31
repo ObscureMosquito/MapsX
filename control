@@ -1,6 +1,6 @@
 Package: com.skyglow.mapsx
 Name: MapsX
-Version: 6.0.3
+Version: 6.0.4
 Architecture: iphoneos-arm
 Description: This tweak fixes Apple Maps and any MapKit view in the system. This includes Find My iPhone and Find My Friends.
 Maintainer: Requis, Preloading <me@preloading.dev>
