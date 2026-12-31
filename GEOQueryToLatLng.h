@@ -6,6 +6,5 @@
 
 +(void)getQueryToLatLng:(NSString*)query region:(GEOMapRegion*)currentMapRegion out:(GEOWaypointID*)output;
 +(id)placeForMuid:(unsigned long long)muid;
-+(id)placeForLatitude:(double)latitude longitude:(double)longitude;
 
 @end

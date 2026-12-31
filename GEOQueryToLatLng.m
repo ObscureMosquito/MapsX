@@ -5,7 +5,6 @@
 #include <Foundation/NSDictionary.h>
 #include <Foundation/NSString.h>
 #import <CoreFoundation/CoreFoundation.h>
-#import <CoreLocation/CoreLocation.h>
 #import "GEOQueryToLatLng.h"
 #import "GeoHeaders.h"
 
@@ -13,10 +12,6 @@
 + (id)sharedSearchRequester;
 + (id)newGEOSearchRequest;
 - (void)search:(id)request finished:(void (^)(id response))finished spellingSuggestion:(void (^)(void))spellingSuggestion refinement:(void (^)(void))refinement networkActivity:(void (^)(BOOL active))networkActivity error:(void (^)(id error))error;
-+ (id)sharedGeocodeRequester;
-- (id)initReverseGeocodeWithCoordinate:(CLLocationCoordinate2D)coordinate includeBusinessOptions:(BOOL)includeBusinessOptions;
-- (void)reverseGeocode:(id)request success:(void (^)(id result))success networkActivity:(void (^)(void))networkActivity error:(void (^)(id error))error;
-+ (unsigned short)provider;
 - (id)initDisplayableSearchRequest;
 @end
 
@@ -68,26 +63,6 @@ static NSMutableDictionary *placeByMuid = nil;
 +(id)placeForMuid:(unsigned long long)muid {
     id place = placeByMuid[@(muid)];
     [placeByMuid removeObjectForKey:@(muid)];
-    return place;
-}
-
-+(id)placeForLatitude:(double)latitude longitude:(double)longitude {
-    id request = [[NSClassFromString(@"GEOGeocodeRequest") alloc] initReverseGeocodeWithCoordinate:CLLocationCoordinate2DMake(latitude, longitude) includeBusinessOptions:NO];
-    [request setValue:@([NSClassFromString(@"GEOVoltaireGeocodeProvider") provider]) forKey:@"geocodeProvider"];
-    __block id place = nil;
-    __block BOOL done = NO;
-    [[NSClassFromString(@"GEOGeocodeRequester") sharedGeocodeRequester] reverseGeocode:request success:^(id result) {
-        place = [[[result placeResults] firstObject] place];
-        done = YES;
-    } networkActivity:^{
-    } error:^(id error) {
-        done = YES;
-    }];
-    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:4.0];
-    while (!done && [deadline timeIntervalSinceNow] > 0) {
-        if (![[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]]) [NSThread sleepForTimeInterval:0.01];
-    }
-    if (!place) NSLog(@"[MapsX] failed to reverse geocode %f, %f", latitude, longitude);
     return place;
 }
 

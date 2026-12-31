@@ -5,6 +5,15 @@
 #import "GeoHeaders.h"
 #import "GEOQueryToLatLng.h"
 
+@interface NSObject (MapsX)
+- (id)startSearchResult;
+- (id)startWaypoint;
+- (id)responseSearch;
+- (id)requestSearch;
++ (id)sharedManager;
+- (void)processSearchResult:(id)result;
+@end
+
 static NSMutableArray *waypointNames = nil;
 static NSMutableArray *waypointPlaces = nil;
 
@@ -38,11 +47,6 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
                     [latlong writeDouble:[lat doubleValue] forTag:1];
                     [latlong writeDouble:[lng doubleValue] forTag:2];
                     [waypointId writeData:[latlong data] forTag:3];
-                    if (![placeRequest valueForKey:@"_address"] && !search) {
-                        id geocodedPlace = [GEOQueryToLatLng placeForLatitude:[lat doubleValue] longitude:[lng doubleValue]];
-                        lookedUpName = [[[geocodedPlace address] valueForKey:@"formattedAddressLines"] componentsJoinedByString:@", "];
-                        *searchedPlace = geocodedPlace;
-                    }
                 }
             }
             GEOAddress *address = [placeRequest valueForKey:@"_address"]; // if it has it.
@@ -215,6 +219,18 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
     waypointNames = nil;
     waypointPlaces = nil;
     return orig;
+}
+
+%end
+
+// populate the info card for your current location origin
+%hook DirectionsManager
+
+- (void)updateStartAndEndSearchResultsFromRouteSet:(id)routeSet {
+    %orig;
+    id startResult = kCFCoreFoundationVersionNumber < 847.20 ? [(id)self startSearchResult] : [[(id)self startWaypoint] responseSearch];
+    [[%c(CustomLocationManager) sharedManager] processSearchResult:startResult];
+    if (kCFCoreFoundationVersionNumber >= 847.20) [[%c(CustomLocationManager) sharedManager] processSearchResult:[[(id)self startWaypoint] requestSearch]];
 }
 
 %end
