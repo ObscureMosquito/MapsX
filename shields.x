@@ -160,7 +160,7 @@ static SCNetworkReachabilityRef reachabilityRef;
 }
 
 /// iOS 7
--(id)artworkForFeatureID:(uint64_t)featureId withResourceNames:(id)resourceNames style:(void*)style contentScale:(double)contentScale {
+-(id)artworkForFeatureID:(uint64_t)featureId withResourceNames:(id)resourceNames style:(void*)style contentScale:(CGFloat)contentScale {
     NSNumber *value = [landmarkValues objectForKey:[NSNumber numberWithUnsignedLongLong:featureId]];
     if (!value) return %orig;
     return %orig([value unsignedLongLongValue], resourceNames, style, contentScale);
