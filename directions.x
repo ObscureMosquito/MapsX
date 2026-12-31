@@ -73,7 +73,7 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
                         NSLog(@"[MapsX] generating new data");
                         GEOWaypointID *waypointID = [[GEOWaypointID alloc] init];
                         [GEOQueryToLatLng getQueryToLatLng:search region:currentMapRegion out:waypointID];
-                        lookedUpName = waypointID.placeNameHint;
+                        lookedUpName = waypointID.muid ? waypointID.placeNameHint : [waypointID.formattedAddressLineHints componentsJoinedByString:@", "];
                         *searchedPlace = [GEOQueryToLatLng placeForMuid:waypointID.muid];
                         waypointID.placeNameHint = nil; // match original request just in case
                         [waypointID writeTo:waypointId]; // crimes
