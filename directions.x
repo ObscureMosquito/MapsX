@@ -253,7 +253,5 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
 %end
 
 %ctor {
-	if (kCFCoreFoundationVersionNumber <= 847.27) {
-		%init(EnableDirectionsPatch);
-	}
+	if (kCFCoreFoundationVersionNumber <= 847.27) %init(EnableDirectionsPatch);
 }
