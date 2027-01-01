@@ -13,6 +13,7 @@
 + (id)newGEOSearchRequest;
 - (void)search:(id)request finished:(void (^)(id response))finished spellingSuggestion:(void (^)(void))spellingSuggestion refinement:(void (^)(void))refinement networkActivity:(void (^)(BOOL active))networkActivity error:(void (^)(id error))error;
 - (id)initDisplayableSearchRequest;
+- (void)addBusinessID:(unsigned long long)businessID;
 @end
 
 static NSMutableDictionary *placeByMuid = nil;
@@ -22,11 +23,22 @@ static NSMutableDictionary *placeByMuid = nil;
 
 @implementation GEOQueryToLatLng
 
-+(void)getQueryToLatLng:(NSString*)query region:(GEOMapRegion*)currentMapRegion out:(GEOWaypointID*)output{
++(void)getQueryToLatLng:(NSString*)query region:(GEOMapRegion*)currentMapRegion out:(GEOWaypointID*)output {
     id request = kCFCoreFoundationVersionNumber < 847.20 ? [NSClassFromString(@"GEOSearchRequest") newGEOSearchRequest] : [[NSClassFromString(@"GEOSearchRequest") alloc] initDisplayableSearchRequest];
     [request setValue:query forKey:@"search"];
     [request setValue:currentMapRegion forKey:@"mapRegion"];
     [request setValue:@1 forKey:@"maxResults"];
+    [self getRequestToLatLng:request out:output];
+}
+
++(void)getBusinessIDToLatLng:(unsigned long long)businessID out:(GEOWaypointID*)output {
+    id request = kCFCoreFoundationVersionNumber < 847.20 ? [NSClassFromString(@"GEOSearchRequest") newGEOSearchRequest] : [[NSClassFromString(@"GEOSearchRequest") alloc] initDisplayableSearchRequest];
+    [request addBusinessID:businessID];
+    [request setValue:@1 forKey:@"maxResults"];
+    [self getRequestToLatLng:request out:output];
+}
+
++(void)getRequestToLatLng:(id)request out:(GEOWaypointID*)output {
     __block id place = nil;
     __block BOOL done = NO;
     [[NSClassFromString(@"GEOSearchRequester") sharedSearchRequester] search:request finished:^(id response) {
@@ -43,7 +55,7 @@ static NSMutableDictionary *placeByMuid = nil;
     }
 
     if (!place) {
-        NSLog(@"[MapsX] failed to get more info for location: %@", query);
+        NSLog(@"[MapsX] failed to get more info for location: %@", request);
         return;
     }
 

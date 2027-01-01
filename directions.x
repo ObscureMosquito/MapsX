@@ -12,6 +12,8 @@
 - (id)requestSearch;
 + (id)sharedManager;
 - (void)processSearchResult:(id)result;
+- (NSUInteger)businessIDsCount;
+- (unsigned long long)businessIDAtIndex:(NSUInteger)index;
 @end
 
 static NSMutableArray *waypointNames = nil;
@@ -88,6 +90,13 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
 
                     // [waypointId writeString:search forTag:5]; 
                     // [waypointId writeString:search forTag:6]; // mapRegion, or smth like that
+                } else if ([(id)placeRequest businessIDsCount]) { // for siri since it only gives business id
+                    GEOWaypointID *waypointID = [[GEOWaypointID alloc] init];
+                    [GEOQueryToLatLng getBusinessIDToLatLng:[(id)placeRequest businessIDAtIndex:0] out:waypointID];
+                    lookedUpName = waypointID.placeNameHint;
+                    *searchedPlace = [GEOQueryToLatLng placeForMuid:waypointID.muid];
+                    waypointID.placeNameHint = nil; // match original request just in case
+                    [waypointID writeTo:waypointId];
                 } else {
                     NSLog(@"[MapsX] no search request, uhhhh what? bruh.");
                 }
@@ -160,7 +169,7 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
         [writer writeData:[dataWriter data] forTag:1];
     }
 
-    [writer writeUint32:3 forTag:3];
+    [writer writeUint32:3 forTag:3]; // this is the maxroutecount, which i believe is always to 3. the reason it's hardcoded here, is cause it for some reason was nil (or some other value that wasn't usable) when reading from the key, so it just defaulted to 1 route only.
 
     GEOLocation *currentUserLocation = [self valueForKey:@"_currentUserLocation"];
     if (currentUserLocation != nil) {
@@ -235,6 +244,7 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
 
 %end
 
+// eta updates and reroutes
 %hook GEOCountryConfiguration
 
 // iOS 6
