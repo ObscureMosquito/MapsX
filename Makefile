@@ -12,7 +12,6 @@ MapsX_FILES = Tweak.x \
 			directions.x \
 			urlpatches.x \
 			shields.x \
-			GEOTokenManager.m \
 			GEOQueryToLatLng.m \
 			GEONewerClasses.m \
 			GEOShieldMappingManager.m \

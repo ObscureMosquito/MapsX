@@ -77,7 +77,5 @@ NSString *URLPatches(NSString *baseURL) {
 %end
 
 %ctor {
-	if (kCFCoreFoundationVersionNumber <= 847.27) { // ios 8 and later don't need these
-		%init(EnableURLPatches);
-	}
+	if (kCFCoreFoundationVersionNumber <= 847.27) %init(EnableURLPatches); // ios 8 and later don't need these
 }

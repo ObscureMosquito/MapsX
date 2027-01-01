@@ -5,6 +5,17 @@
 #import "GeoHeaders.h"
 #import "GEOQueryToLatLng.h"
 
+@interface NSObject (MapsX)
+- (id)startSearchResult;
+- (id)startWaypoint;
+- (id)responseSearch;
+- (id)requestSearch;
++ (id)sharedManager;
+- (void)processSearchResult:(id)result;
+- (NSUInteger)businessIDsCount;
+- (unsigned long long)businessIDAtIndex:(NSUInteger)index;
+@end
+
 static NSMutableArray *waypointNames = nil;
 static NSMutableArray *waypointPlaces = nil;
 
@@ -38,11 +49,6 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
                     [latlong writeDouble:[lat doubleValue] forTag:1];
                     [latlong writeDouble:[lng doubleValue] forTag:2];
                     [waypointId writeData:[latlong data] forTag:3];
-                    if (![placeRequest valueForKey:@"_address"] && !search) {
-                        id geocodedPlace = [GEOQueryToLatLng placeForLatitude:[lat doubleValue] longitude:[lng doubleValue]];
-                        lookedUpName = [[[geocodedPlace address] valueForKey:@"formattedAddressLines"] componentsJoinedByString:@", "];
-                        *searchedPlace = geocodedPlace;
-                    }
                 }
             }
             GEOAddress *address = [placeRequest valueForKey:@"_address"]; // if it has it.
@@ -73,8 +79,8 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
                         NSLog(@"[MapsX] generating new data");
                         GEOWaypointID *waypointID = [[GEOWaypointID alloc] init];
                         [GEOQueryToLatLng getQueryToLatLng:search region:currentMapRegion out:waypointID];
-                        lookedUpName = waypointID.placeNameHint;
-                        if (waypointID.muid) *searchedPlace = [GEOQueryToLatLng placeForMuid:waypointID.muid];
+                        lookedUpName = waypointID.muid ? waypointID.placeNameHint : [waypointID.formattedAddressLineHints componentsJoinedByString:@", "];
+                        *searchedPlace = [GEOQueryToLatLng placeForMuid:waypointID.muid];
                         waypointID.placeNameHint = nil; // match original request just in case
                         [waypointID writeTo:waypointId]; // crimes
                     } else {
@@ -84,6 +90,13 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
 
                     // [waypointId writeString:search forTag:5]; 
                     // [waypointId writeString:search forTag:6]; // mapRegion, or smth like that
+                } else if ([(id)placeRequest businessIDsCount]) { // for siri since it only gives business id
+                    GEOWaypointID *waypointID = [[GEOWaypointID alloc] init];
+                    [GEOQueryToLatLng getBusinessIDToLatLng:[(id)placeRequest businessIDAtIndex:0] out:waypointID];
+                    lookedUpName = waypointID.placeNameHint;
+                    *searchedPlace = [GEOQueryToLatLng placeForMuid:waypointID.muid];
+                    waypointID.placeNameHint = nil; // match original request just in case
+                    [waypointID writeTo:waypointId];
                 } else {
                     NSLog(@"[MapsX] no search request, uhhhh what? bruh.");
                 }
@@ -156,7 +169,7 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
         [writer writeData:[dataWriter data] forTag:1];
     }
 
-    [writer writeUint32:3 forTag:3];
+    [writer writeUint32:3 forTag:3]; // this is the maxroutecount, which i believe is always to 3. the reason it's hardcoded here, is cause it for some reason was nil (or some other value that wasn't usable) when reading from the key, so it just defaulted to 1 route only.
 
     GEOLocation *currentUserLocation = [self valueForKey:@"_currentUserLocation"];
     if (currentUserLocation != nil) {
@@ -219,6 +232,19 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
 
 %end
 
+// populate the info card for your current location origin
+%hook DirectionsManager
+
+- (void)updateStartAndEndSearchResultsFromRouteSet:(id)routeSet {
+    %orig;
+    id startResult = kCFCoreFoundationVersionNumber < 847.20 ? [(id)self startSearchResult] : [[(id)self startWaypoint] responseSearch];
+    [[%c(CustomLocationManager) sharedManager] processSearchResult:startResult];
+    if (kCFCoreFoundationVersionNumber >= 847.20) [[%c(CustomLocationManager) sharedManager] processSearchResult:[[(id)self startWaypoint] requestSearch]];
+}
+
+%end
+
+// eta updates and reroutes
 %hook GEOCountryConfiguration
 
 // iOS 6
@@ -237,7 +263,5 @@ static NSString *writeWaypointAsTyped(PBDataWriter* writer, GEOWaypoint *waypoin
 %end
 
 %ctor {
-	if (kCFCoreFoundationVersionNumber <= 847.27) {
-		%init(EnableDirectionsPatch);
-	}
+	if (kCFCoreFoundationVersionNumber <= 847.27) %init(EnableDirectionsPatch);
 }
